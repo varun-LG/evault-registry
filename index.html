@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:6vh 5%;background:var(--base);color:var(--ink);font:17px/1.5 system-ui}header,section,form{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}header{border-bottom:1px solid;padding-bottom:18px;font:700 13px monospace;letter-spacing:2px}h1{font-size:clamp(44px,7vw,88px);line-height:1;letter-spacing:-.065em;margin:55px 0 18px}h2{font-size:24px;letter-spacing:-1px;margin:0}p{max-width:600px;margin:0 0 24px}section,article{background:var(--panel);border-radius:18px;padding:24px;margin:14px 0}button,input{font:inherit;padding:12px;border-radius:10px;border:1px solid #818981;max-width:100%}button{background:var(--accent);color:var(--ink);font-weight:700;cursor:pointer;border:0}button:disabled{opacity:.5;cursor:default}label{display:grid;gap:6px;font-size:14px;font-weight:600}small{display:block;opacity:.8}output{display:block;overflow-wrap:anywhere;white-space:pre-line;margin:18px 0;font-family:monospace}form{justify-content:flex-start;align-items:end}footer{margin:32px 0;font-size:14px}
+</style>
+<title>eVault · Document registry</title>
+<style>:root{--base:#10192b;--ink:#ecf3ff;--panel:#1e2d47;--accent:#3251cd}button:hover{background:#4167fd}header,output{color:#87e6d2}input{width:100%}article{border-left:4px solid #87e6d2}</style>
+<header>eVAULT <span>ETHEREUM / LOCAL</span></header>
+<h1>Check the record.</h1>
+<p>Choose a sample file. Your browser computes its SHA-256 fingerprint. Only the fingerprint goes to the local registry.</p>
+<article><label>01 &nbsp; Sample document<input id="doc" type="file"></label>
+<output id="digest">Waiting for a file</output></article>
+<section><div><h2>02 &nbsp; Registry actions</h2><small>Simulate both roles with local demo wallets.</small></div>
+<form><button disabled value="file">Lawyer · File</button><button disabled value="review">Judge · Review</button><button disabled value="verify">Verify</button></form></section>
+<output aria-live="polite" id="status">Choose a file to begin.</output>
+<footer>Demo only · Use synthetic files · Restarting the server clears the ledger.</footer>
+<script>
+const doc=document.querySelector('#doc'),statusBox=document.querySelector('#status');
+const buttons=[...document.querySelectorAll('button')];
+let digest;
+function lock(value){buttons.forEach(b=>b.disabled=value);doc.disabled=value}
+async function run(action){
+  lock(true);
+  statusBox.textContent='Checking local chain…';
+  try{
+    const response=await fetch('/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({digest})});
+    const result=await response.json();
+    statusBox.textContent=result.error||result.state+(result.transaction?' · Block '+result.block+'\nTransaction '+result.transaction:'');
+  }catch{statusBox.textContent='Could not reach the local registry.'}
+  finally{lock(false)}
+}
+doc.onchange=async()=>{
+  buttons.forEach(b=>b.disabled=true);
+  const file=doc.files[0];
+  document.querySelector('#digest').textContent='';
+  if(!file||file.size>10000000){statusBox.textContent='Choose a file up to 10 MB.';return}
+  doc.disabled=true;
+  try{
+    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+    digest='0x'+Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+    document.querySelector('#digest').textContent=digest;
+    await run('verify');
+  }catch{doc.disabled=false;statusBox.textContent='Unable to read the file.'}
+};
+document.querySelector('form').onsubmit=e=>{e.preventDefault();run(e.submitter.value)};
+</script></html>
